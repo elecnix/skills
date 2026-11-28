@@ -92,6 +92,44 @@ The CLI provides subcommands for all Craft MCP tools:
 ./craft documents-delete --document-ids <DOC_ID>
 ```
 
+### The server's tools changed; a stale CLI fails in a confusing way
+
+Craft's MCP exposes `craft_read`, `craft_write`, `craft_write_and_show` and `blocks_revert`. The write
+side takes a **command string**, not a JSON argument object:
+
+```
+documents create --title <title> [--destination unsorted | --folder <id>]
+documents list [--location unsorted|trash|templates|daily_notes]
+blocks get <rootBlockId> [--format json|markdown]
+blocks add --id <pageId> --markdown "<text>"
+blocks delete --id <blockId>
+tasks add --markdown <text> [--schedule <date>] [--deadline <date>]
+```
+
+A CLI generated before that change still calls `documents_create`, which the server no longer serves,
+so every invocation returns a schema error such as `MCP error -32602 … expected object, received
+string` without naming the tool. Regenerate it:
+
+```bash
+mcporter generate-cli --name craft "https://mcp.craft.do/links/<TOKEN>/mcp"
+```
+
+Calling the endpoint directly is the quickest way to check whether the schema moved again:
+
+```bash
+mcporter call --http-url "https://mcp.craft.do/links/<TOKEN>/mcp" \
+  --tool craft_write --args '{"command":"documents create --title \"My page\""}'
+```
+
+Quote the markdown inside a `blocks add` command. Sent bare, the parser reads the first word as an
+argument and answers `Unexpected text in blocks add command`.
+
+### Escape the payload once
+
+The MCP layer JSON-encodes once. Wrapping the markdown in a second `json.dumps` writes literal
+`\u00e9` into the page instead of `é`, and a French page then reads as `g\u00e9n\u00e9ration` in
+Craft. Escape at the outermost payload only.
+
 ### Output formats
 
 Add `--raw json` for machine-readable output:
