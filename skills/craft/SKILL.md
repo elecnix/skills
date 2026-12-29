@@ -1,10 +1,10 @@
 ---
 name: craft
-description: Read and write Craft.do documents, pages and blocks through the Craft MCP server called with mcporter. Use when creating, reading, updating or organizing Craft documents from the command line. Requires a personal Craft MCP URL. Do not generate a craft CLI; its argument parsing breaks structured writes.
+description: Read and write Craft.do documents, pages and blocks through the Craft MCP server called with mcporter. Use when creating, reading, updating or organizing Craft documents from the command line. Requires a personal Craft MCP URL. The server exposes four tools (craft_read, craft_write, craft_write_and_show, blocks_revert), each taking one command string; do not generate a craft CLI and do not call per-operation tool names.
 license: MIT
 metadata:
   author: elecnix
-  version: "2.0"
+  version: "3.0"
   mcporter: "https://github.com/steipete/mcporter"
 ---
 
@@ -26,41 +26,57 @@ Ask the user for their Craft MCP URL:
 
 `mcporter` accepts a full HTTP URL as the selector and registers it ad hoc, so nothing needs configuring first:
 
+Craft now serves **four tools, each taking a single `command` string** — not one tool per
+operation. Calling an operation name such as `blocks_add` answers `Tool blocks_add not found`; the
+tool set is the API.
+
+| Tool | What it does |
+| --- | --- |
+| `craft_read` | read pages, blocks, search, folders, collections, links |
+| `craft_write` | write: add or update blocks, pages, daily notes, tables |
+| `craft_write_and_show` | write, then return the result in one round trip |
+| `blocks_revert` | undo a write |
+
+List the tools and their documentation before assuming a shape:
+
 ```bash
-mcporter call "https://mcp.craft.do/links/XXXXX/mcp.<tool>" --args '{...}'
+mcporter list "https://mcp.craft.do/links/XXXXX/mcp"
+mcporter list "https://mcp.craft.do/links/XXXXX/mcp" --json | jq -r '.tools[].name'
 ```
 
-Named read tools:
+Read a page:
 
 ```bash
-mcporter call "https://mcp.craft.do/links/XXXXX/mcp.folders_list" --args '{}'
-mcporter call "https://mcp.craft.do/links/XXXXX/mcp.documents_list" --args '{"location":"unsorted"}'
-mcporter call "https://mcp.craft.do/links/XXXXX/mcp.blocks_get" --args '{"pageId":"<id>","maxDepth":-1}'
+mcporter call "https://mcp.craft.do/links/XXXXX/mcp.craft_read" \
+  --args '{"command":"blocks get <page-id> --depth 1"}'
 ```
 
-Write a block. `blocks` is an array of objects, and that is the shape that matters:
+Append a line to a page. The command grammar is the CLI's, one string per call:
 
 ```bash
-mcporter call "https://mcp.craft.do/links/XXXXX/mcp.blocks_add" --args '{
-  "pageId": "<page-id>",
-  "position": "end",
-  "blocks": [{"type": "text", "markdown": "**Dated note** — what happened, and what it means."}]
-}'
+mcporter call "https://mcp.craft.do/links/XXXXX/mcp.craft_write" \
+  --args '{"command":"blocks add --id <page-id> --markdown \"**2026-12-21** — what happened, and what it means.\""}'
 ```
 
-The call answers with `{"success": true, "operation": "add", "diff": {...}}`. Read the page back with `blocks_get` and confirm the text is there before reporting it as written.
+It answers `Added 1 block.` with the new block id. Read the page back with `craft_read` before
+reporting the write as done.
+
+Useful commands inside `command`: `blocks add --id <pageId> --markdown <text>`,
+`blocks add --siblingId <blockId> --markdown <text> --position after`, `blocks get <id> --depth -1`,
+`documents search "Title" --limit 5`, and `blocks learn table` for tables.
 
 ## Shapes that fail
 
-- `--blocks '[...]'` on a generated CLI — the CLI stringifies the array. This is the defect described at the top.
-- `{"type":"paragraph"}` — not a Craft block type; use `text`.
-- `--raw` with a generated CLI — the required-flag check runs before the raw payload is read, so it cannot be used to bypass the parser.
+- `"<url>.blocks_add"` — the per-operation tools are gone; the server answers `Tool blocks_add not found`. Use `craft_write` with a command string.
+- Passing `blocks`, `pageId` or `position` as JSON arguments to `craft_write` — it takes one `command` string, and the rest is the command grammar.
+- `{"type":"paragraph"}` in a markdown command — not a Craft block type; use `text`.
+- `--raw` with a generated CLI — the required-flag check runs before the raw payload is read, so it cannot bypass the parser.
 
 ## Reading a document
 
-`blocks_get` returns blocks with `markdown`, `type` and, for pages, `contentPreviewMd`. Pass `maxDepth: -1` for the whole tree, and `1` when a preview per child page is enough — a full tree on a large document returns megabytes.
+`blocks get` returns blocks with `markdown`, `type` and, for pages, `contentPreviewMd`. Pass `--depth -1` for the whole tree, and `--depth 1` when a preview per child page is enough — a full tree on a large document returns megabytes.
 
 ## Pointers
 
 - A Craft MCP URL is a credential: treat it like a password in transcripts and pull requests.
-- `documents_list` with no filter returns every document; start from `folders_list` when the store is large.
+- `craft_read` with `documents search "Title" --limit 5` finds a page; `folders list --filter <regex>` narrows a large store. There is no `documents_list` tool.
