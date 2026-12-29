@@ -74,9 +74,9 @@ Useful commands inside `command`: `blocks add --id <pageId> --markdown <text>`,
 
 ## Reading a document
 
-`blocks get` returns blocks with `markdown`, `type` and, for pages, `contentPreviewMd`. Pass `maxDepth: -1` for the whole tree, and `1` when a preview per child page is enough — a full tree on a large document returns megabytes.
+`blocks get` returns blocks with `markdown`, `type` and, for pages, `contentPreviewMd`. Pass `--depth -1` for the whole tree, and `--depth 1` when a preview per child page is enough — a full tree on a large document returns megabytes.
 
 ## Pointers
 
 - A Craft MCP URL is a credential: treat it like a password in transcripts and pull requests.
-- `documents_list` with no filter returns every document; start from `folders_list` when the store is large.
+- `craft_read` with `documents search "Title" --limit 5` finds a page; `folders list --filter <regex>` narrows a large store. There is no `documents_list` tool.
